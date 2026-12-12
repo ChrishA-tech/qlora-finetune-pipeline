@@ -39,13 +39,21 @@ Docker: `make docker`, then run with `--gpus all -p 8000:8000 qlora-extractor`. 
 
 Optional experiment tracking: set `training.report_to: mlflow` in the config.
 
-## Results
-> Fill this table in after running `make eval` on your own GPU. Do not publish numbers you have not reproduced.
+## Results (measured: Colab T4, Qwen2.5-1.5B-Instruct, 4-bit NF4 + LoRA r=16, 2 epochs, 188 steps, about 33 min)
+200 held-out synthetic test examples (unique texts, no overlap with train/val). Greedy decoding, batch 16.
 
 | Model | JSON valid | Exact match | Micro F1 | Sec / example |
 |---|---|---|---|---|
-| Base (untuned) | | | | |
-| QLoRA-tuned | | | | |
+| Base (untuned) | 0.955 | 0.220 | 0.679 | 0.304 |
+| QLoRA-tuned | 1.000 | 1.000 | 1.000 | 0.316 |
+
+Base per-field accuracy: line_item 0.395, amount 0.465, tax_year 0.955, category 0.840. Tuned: 1.0 on all four. Raw output: `reports/metrics.json`.
+
+### How to read this (important)
+- **A perfect score is a warning, not a win.** The data comes from one generator: 15 line items, 4 layouts, 3 amount formats and a few noise strings. Test texts are unique, but the *rules* are the same as in training, so the tuned model learned the generator's format. Validation loss was already about 2e-5 by the end of training.
+- It shows that QLoRA teaches a small open model a strict output schema (exact match 0.22 to 1.00). It does **not** show the model can extract from real tax or financial documents.
+- Single run, single seed, one model size. No confidence intervals. Per-example latency is batched generation on a T4, not a serving benchmark.
+- Next step: evaluate on real, consented documents or a held-out generator with new layouts and wording, and report the drop.
 
 ## Design choices
 - **QLoRA over full fine-tuning:** a 1.5B model trains on a single 16 GB GPU; only the adapter (a few MB) is stored and versioned.
