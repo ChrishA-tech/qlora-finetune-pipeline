@@ -59,12 +59,16 @@ def main() -> None:
     train_ds = ExtractionDataset(read_jsonl(data_dir / "train.jsonl"), tok, cfg["max_seq_len"])
     val_ds = ExtractionDataset(read_jsonl(data_dir / "val.jsonl"), tok, cfg["max_seq_len"])
 
+    # compute warmup steps explicitly: `warmup_ratio` was removed in recent transformers releases
+    steps_per_epoch = max(1, len(train_ds) // (tr["per_device_batch_size"] * tr["grad_accum_steps"]))
+    warmup_steps = max(1, int(tr["warmup_ratio"] * steps_per_epoch * tr["epochs"]))
+
     args = TrainingArguments(
         output_dir=cfg["output_dir"], num_train_epochs=tr["epochs"],
         per_device_train_batch_size=tr["per_device_batch_size"],
         per_device_eval_batch_size=tr["per_device_batch_size"],
         gradient_accumulation_steps=tr["grad_accum_steps"], learning_rate=tr["learning_rate"],
-        warmup_ratio=tr["warmup_ratio"], logging_steps=tr["logging_steps"],
+        warmup_steps=warmup_steps, logging_steps=tr["logging_steps"],
         eval_strategy="steps", eval_steps=tr["eval_steps"], save_strategy="steps",
         save_steps=tr["eval_steps"], save_total_limit=2, load_best_model_at_end=True,
         metric_for_best_model="eval_loss", bf16=torch.cuda.is_bf16_supported(),
